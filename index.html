@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+    <meta charset="UTF-8">
+    <title>Ultimate Logic Simulator (Multi-Input & Standard Symbols)</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #1e272e; color: white; margin: 0; overflow: hidden; user-select: none; }
+        #controls { background: #2f3640; padding: 15px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; border-bottom: 2px solid #000; z-index: 10; position: relative; }
+        canvas { display: block; cursor: default; }
+        button { background: #0984e3; border: none; color: white; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 13px; }
+        button:hover { background: #74b9ff; color: #2d3436; }
+        .btn-io { background: #00b894; }
+        .btn-clear { background: #d63031; }
+        .hint { position: absolute; bottom: 15px; left: 15px; background: rgba(0,0,0,0.85); padding: 15px; border-radius: 8px; font-size: 13px; border: 1px solid #636e72; line-height: 1.6; }
+    </style>
+</head>
+<body>
+
+<div id="controls">
+    <button class="btn-io" onclick="addNode('INPUT')">+ Input</button>
+    <button onclick="addNode('AND')">AND</button>
+    <button onclick="addNode('OR')">OR</button>
+    <button onclick="addNode('NOT')">NOT</button>
+    <button onclick="addNode('NAND')">NAND</button>
+    <button onclick="addNode('NOR')">NOR</button>
+    <button onclick="addNode('XOR')">XOR</button>
+    <button onclick="addNode('XNOR')">XNOR</button>
+    <button class="btn-io" onclick="addNode('OUTPUT')">+ Light Bulb</button>
+    <button class="btn-clear" onclick="clearCanvas()">Clear All</button>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<div class="hint">
+    <b>පහසුකම් භාවිතා කරන ආකාරය:</b><br>
+    • <b>වයර් ඇදීම:</b> කහ පාට <b>Output Pin</b> එකේ සිට නිල් පාට <b>Input Pin</b> එකකට Drag කරන්න.<br>
+    • <b>Input අගය මාරු කිරීම:</b> Input කොටුව මත Double-Click (දෙවරක් ක්ලික්) කරන්න.<br>
+    • <span style="color: #f1c40f;"><b>Pins ගණන වෙනස් කිරීම:</b> ඕනෑම Gate එකක් මත <b>Double-Click</b> කර අවශ්‍ය Inputs ගණන ලබා දෙන්න (උදා: 3, 4, 8).</span><br>
+    • <b>මකා දැමීම:</b> Gate එකක් මත Right-Click කරන්න.<br>
+	<b>Developed by PRASANNA MADUSHANKA | +94 773927150</b>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let nodes = [];
+let connections = [];
+let draggingNode = null;
+let activeWireStartNode = null;
+let mouseX = 0, mouseY = 0;
+
+function addNode(type) {
+    let initInputs = ['NOT', 'OUTPUT'].includes(type) ? 1 : (type === 'INPUT' ? 0 : 2);
+    
+    const node = {
+        id: Date.now() + Math.random(),
+        type: type,
+        x: canvas.width / 2 - 45, 
+        y: canvas.height / 2 - 30,
+        w: 90, 
+        h: Math.max(60, initInputs * 25), // Height auto-adjusts based on inputs
+        val: false,
+        inputsCount: initInputs
+    };
+    nodes.push(node);
+    updateLogic();
+}
+
+function getPins(n) {
+    let pins = { in: [], out: [] };
+    if (n.inputsCount > 0) {
+        for(let i=0; i < n.inputsCount; i++) {
+            pins.in.push({ x: n.x, y: n.y + (n.h / (n.inputsCount + 1)) * (i + 1), index: i });
+        }
+    }
+    if (n.type !== 'OUTPUT') {
+        pins.out.push({ x: n.x + n.w, y: n.y + n.h / 2 });
+    }
+    return pins;
+}
+
+function updateLogic() {
+    nodes.forEach(n => {
+        if (n.type === 'INPUT') return; 
+
+        let pinVals = [];
+        for(let i=0; i < n.inputsCount; i++) {
+            let conn = connections.find(c => c.to === n.id && c.toPinIndex === i);
+            if(conn) {
+                let fromNode = nodes.find(node => node.id === conn.from);
+                pinVals.push(fromNode ? fromNode.val : false);
+            } else {
+                pinVals.push(false); // Unconnected pins are treated as False
+            }
+        }
+
+        if (n.type === 'AND') n.val = pinVals.every(v => v === true);
+        if (n.type === 'OR') n.val = pinVals.some(v => v === true);
+        if (n.type === 'NOT') n.val = !pinVals[0];
+        if (n.type === 'NAND') n.val = !pinVals.every(v => v === true);
+        if (n.type === 'NOR') n.val = !pinVals.some(v => v === true);
+        if (n.type === 'XOR') n.val = (pinVals.filter(v => v === true).length % 2) !== 0;
+        if (n.type === 'XNOR') n.val = (pinVals.filter(v => v === true).length % 2) === 0;
+        if (n.type === 'OUTPUT') n.val = pinVals[0];
+    });
+    draw();
+}
+
+// Function to draw standard engineering symbols
+function drawGateSymbol(ctx, type, x, y, w, h) {
+    ctx.beginPath();
+    let isInv = (type === 'NAND' || type === 'NOR' || type === 'XNOR' || type === 'NOT');
+    let rightEdge = isInv ? x + w - 12 : x + w;
+    
+    ctx.fillStyle = "#2d3436";
+    ctx.strokeStyle = "#dfe6e9";
+    ctx.lineWidth = 2.5;
+
+    if (type === 'AND' || type === 'NAND') {
+        let straightW = (rightEdge - x) * 0.4;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + straightW, y);
+        ctx.bezierCurveTo(rightEdge + 5, y, rightEdge + 5, y + h, x + straightW, y + h);
+        ctx.lineTo(x, y + h);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+    } 
+    else if (type === 'OR' || type === 'NOR') {
+        let gw = rightEdge - x;
+        ctx.moveTo(x, y);
+        ctx.bezierCurveTo(x + gw*0.4, y, x + gw*0.8, y + h*0.2, rightEdge, y + h/2);
+        ctx.bezierCurveTo(x + gw*0.8, y + h*0.8, x + gw*0.4, y + h, x, y + h);
+        ctx.quadraticCurveTo(x + gw*0.3, y + h/2, x, y);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+    } 
+    else if (type === 'XOR' || type === 'XNOR') {
+        let offset = 8;
+        let gw = rightEdge - x - offset;
+        ctx.moveTo(x + offset, y);
+        ctx.bezierCurveTo(x + offset + gw*0.4, y, x + offset + gw*0.8, y + h*0.2, rightEdge, y + h/2);
+        ctx.bezierCurveTo(x + offset + gw*0.8, y + h*0.8, x + offset + gw*0.4, y + h, x + offset, y + h);
+        ctx.quadraticCurveTo(x + offset + gw*0.3, y + h/2, x + offset, y);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + gw*0.3, y + h/2, x, y + h);
+        ctx.stroke();
+    } 
+    else if (type === 'NOT') {
+        ctx.moveTo(x, y + h*0.1);
+        ctx.lineTo(rightEdge, y + h/2);
+        ctx.lineTo(x, y + h*0.9);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+    }
+    
+    if (isInv) {
+        ctx.beginPath();
+        ctx.arc(rightEdge + 6, y + h/2, 6, 0, Math.PI*2);
+        ctx.fillStyle = "#2d3436";
+        ctx.fill(); ctx.stroke();
+    }
+}
+
+function draw() {
+    ctx.fillStyle = '#1e272e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    ctx.fillStyle = '#4a5b6c';
+    for(let x = 0; x < canvas.width; x += 30) {
+        for(let y = 0; y < canvas.height; y += 30) {
+            ctx.fillRect(x, y, 1, 1);
+        }
+    }
+    
+    // Draw Connections
+    connections.forEach(c => {
+        const fromNode = nodes.find(n => n.id === c.from);
+        const toNode = nodes.find(n => n.id === c.to);
+        if(fromNode && toNode) {
+            const fromPins = getPins(fromNode);
+            const toPins = getPins(toNode);
+            let start = fromPins.out[0];
+            let end = toPins.in.find(p => p.index === c.toPinIndex);
+            
+            if(start && end) {
+                ctx.beginPath();
+                ctx.moveTo(start.x, start.y);
+                ctx.bezierCurveTo(start.x + 60, start.y, end.x - 60, end.y, end.x, end.y);
+                ctx.strokeStyle = fromNode.val ? "#00e676" : "#636e72";
+                ctx.lineWidth = 4;
+                ctx.stroke();
+            }
+        }
+    });
+
+    if (activeWireStartNode) {
+        let start = getPins(activeWireStartNode).out[0];
+        if(start) {
+            ctx.beginPath();
+            ctx.moveTo(start.x, start.y);
+            ctx.bezierCurveTo(start.x + 60, start.y, mouseX - 60, mouseY, mouseX, mouseY);
+            ctx.strokeStyle = "#f39c12";
+            ctx.lineWidth = 3;
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+    }
+
+    nodes.forEach(n => {
+        const pins = getPins(n);
+        let isGate = !['INPUT', 'OUTPUT'].includes(n.type);
+
+        ctx.shadowBlur = (n.val && (n.type === 'OUTPUT' || n.type === 'INPUT')) ? 15 : 0;
+        ctx.shadowColor = n.val ? (n.type === 'OUTPUT' ? "#fdcb6e" : "#00b894") : "transparent";
+
+        if (isGate) {
+            drawGateSymbol(ctx, n.type, n.x, n.y, n.w, n.h);
+            
+            // Draw inner wire extensions for curved back shapes (OR, NOR, XOR, XNOR)
+            if (['OR', 'NOR', 'XOR', 'XNOR'].includes(n.type)) {
+                pins.in.forEach(p => {
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(p.x + (n.type.includes('X') ? 14 : 9), p.y);
+                    ctx.strokeStyle = "#dfe6e9";
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                });
+            }
+
+            ctx.fillStyle = "#b2bec3";
+            ctx.font = "11px Arial";
+            ctx.textAlign = "center";
+            ctx.shadowBlur = 0;
+            let offset = (['NAND', 'NOR', 'XNOR', 'NOT'].includes(n.type)) ? 8 : 0;
+            ctx.fillText(n.type, n.x + n.w/2 - offset, n.y + n.h/2 + 4);
+        } else {
+            ctx.fillStyle = n.type === 'INPUT' ? (n.val ? "#00b894" : "#d63031") : (n.val ? "#fdcb6e" : "#636e72");
+            ctx.strokeStyle = "#dfe6e9";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            if (n.type === 'OUTPUT') { ctx.arc(n.x + n.w/2, n.y + n.h/2, 25, 0, Math.PI*2); } 
+            else { ctx.roundRect(n.x, n.y, n.w, n.h, 6); }
+            ctx.fill(); ctx.stroke();
+            
+            ctx.fillStyle = n.type === 'OUTPUT' ? "#2d3436" : "white";
+            ctx.font = "bold 16px Arial";
+            ctx.textAlign = "center";
+            ctx.shadowBlur = 0;
+            let label = n.type === 'INPUT' ? (n.val ? "1" : "0") : (n.val ? "ON" : "OFF");
+            ctx.fillText(label, n.x + n.w/2, n.y + n.h/2 + 6);
+        }
+
+        // Draw Pins
+        pins.in.forEach(p => {
+            ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI*2);
+            ctx.fillStyle = "#3498db"; ctx.fill();
+            ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+        });
+        pins.out.forEach(p => {
+            ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI*2);
+            ctx.fillStyle = "#f1c40f"; ctx.fill();
+            ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+        });
+    });
+}
+
+function getDistance(x1, y1, x2, y2) { return Math.sqrt((x2-x1)**2 + (y2-y1)**2); }
+
+canvas.onmousedown = (e) => {
+    if (e.button !== 0) return; 
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    for (let n of nodes) {
+        let pins = getPins(n);
+        for (let p of pins.out) {
+            if (getDistance(mx, my, p.x, p.y) < 12) {
+                activeWireStartNode = n;
+                mouseX = mx; mouseY = my;
+                return;
+            }
+        }
+    }
+
+    const clickedNode = nodes.find(n => mx > n.x && mx < n.x+n.w && my > n.y && my < n.y+n.h);
+    if (clickedNode) draggingNode = clickedNode;
+};
+
+// --- NEW FEATURE: Double Click to Change Inputs or Toggle Value ---
+canvas.ondblclick = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const clickedNode = nodes.find(n => mx > n.x && mx < n.x+n.w && my > n.y && my < n.y+n.h);
+    
+    if (clickedNode) {
+        if (clickedNode.type === 'INPUT') {
+            clickedNode.val = !clickedNode.val;
+            updateLogic();
+        } 
+        else if (['AND', 'OR', 'NAND', 'NOR', 'XOR', 'XNOR'].includes(clickedNode.type)) {
+            let count = prompt("මෙම Gate එක සඳහා අවශ්‍ය Input Pins ගණන ලබා දෙන්න (2 සිට 8 දක්වා):", clickedNode.inputsCount);
+            if (count !== null) {
+                count = parseInt(count);
+                if (!isNaN(count) && count >= 2 && count <= 8) {
+                    clickedNode.inputsCount = count;
+                    // Auto-resize height to fit new pins beautifully
+                    clickedNode.h = Math.max(60, count * 25); 
+                    
+                    // Remove wires that are now connected to non-existent pins
+                    connections = connections.filter(c => !(c.to === clickedNode.id && c.toPinIndex >= count));
+                    updateLogic();
+                } else {
+                    alert("කරුණාකර 2 ත් 8 ත් අතර අගයක් ලබා දෙන්න!");
+                }
+            }
+        }
+    }
+};
+
+canvas.onmouseup = (e) => {
+    if (e.button !== 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    if (activeWireStartNode) {
+        for (let targetNode of nodes) {
+            if (targetNode.id === activeWireStartNode.id) continue; 
+            let pins = getPins(targetNode);
+            for (let targetPin of pins.in) {
+                if (getDistance(mx, my, targetPin.x, targetPin.y) < 15) {
+                    connections = connections.filter(c => !(c.to === targetNode.id && c.toPinIndex === targetPin.index));
+                    connections.push({ from: activeWireStartNode.id, to: targetNode.id, toPinIndex: targetPin.index });
+                    updateLogic();
+                    break;
+                }
+            }
+        }
+    }
+    draggingNode = null;
+    activeWireStartNode = null;
+    draw();
+};
+
+canvas.onmousemove = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouseX = e.clientX - rect.left;
+    mouseY = e.clientY - rect.top;
+
+    if (draggingNode) {
+        draggingNode.x = mouseX - draggingNode.w/2;
+        draggingNode.y = mouseY - draggingNode.h/2;
+        draw();
+    } else if (activeWireStartNode) {
+        draw();
+    }
+};
+
+canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    
+    const clickedNodeIndex = nodes.findIndex(n => mx > n.x && mx < n.x+n.w && my > n.y && my < n.y+n.h);
+    if (clickedNodeIndex !== -1) {
+        const nodeId = nodes[clickedNodeIndex].id;
+        nodes.splice(clickedNodeIndex, 1);
+        connections = connections.filter(c => c.from !== nodeId && c.to !== nodeId);
+        updateLogic();
+    }
+});
+
+function clearCanvas() { 
+    if(confirm("ඔබට පරිපථය සම්පූර්ණයෙන්ම මකා දැමීමට අවශ්‍යද?")) {
+        nodes = []; connections = []; draw(); 
+    }
+}
+
+window.onresize = () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    draw();
+};
+
+draw();
+</script>
+</body>
+</html>
